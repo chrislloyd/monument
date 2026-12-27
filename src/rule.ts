@@ -1,9 +1,9 @@
 import { fileURLToPath } from "node:url";
-import type { Action, ActionContext } from "./build";
+import type { Action, ActionContext, Check } from "./build";
 
 type Predicate<T> = (value: T) => boolean;
 
-export type Rule = { predicate: Predicate<URL>; fn: Action };
+export type Rule = { predicate: Predicate<URL>; fn: Action; check?: Check };
 
 export class RuleSet {
   #rules: Rule[] = [];
@@ -18,12 +18,14 @@ export class RuleSet {
       async fn(context) {
         await action(context);
 
-        const file = Bun.file(fileURLToPath(context.out));
-        if (!(await file.exists())) {
+        const hash = await hashFromFile(context.out);
+        if (!hash) {
           throw new Error(`Rule did not create file "${context.out}"`);
         }
-        const stat = await file.stat();
-        return JSON.stringify({ mtimeMs: stat.mtimeMs });
+        return hash;
+      },
+      async check(url, value) {
+        return (await hashFromFile(url)) === value;
       },
     });
   }
@@ -31,12 +33,32 @@ export class RuleSet {
   action(): Action {
     return async (context) => {
       const { out } = context;
-      for (let { predicate, fn } of this.#rules) {
-        if (predicate(out)) {
-          return await fn(context);
-        }
-      }
-      throw new Error(`No rule matches for "${out}"`);
+      return await this.#find(out).fn(context);
     };
   }
+
+  check(): Check {
+    return async (url, value) =>
+      (await this.#find(url).check?.(url, value)) ?? true;
+  }
+
+  #find(url: URL): Rule {
+    const rule = this.#rules.find(({ predicate }) => predicate(url));
+    if (!rule) throw new Error(`No rule matches for "${url}"`);
+    return rule;
+  }
+}
+
+// ---
+
+async function hashFromFile(url: URL): Promise<string | undefined> {
+  const file = Bun.file(fileURLToPath(url));
+  if (!(await file.exists())) return undefined;
+  return await hashFromBlob(file);
+}
+
+export async function hashFromBlob(blob: Blob): Promise<string> {
+  return new Bun.CryptoHasher("sha256")
+    .update(await blob.arrayBuffer())
+    .digest("hex");
 }

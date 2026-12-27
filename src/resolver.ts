@@ -28,7 +28,9 @@ export class Resolver implements Resolver {
   async resolve(
     doc: HyperModelDocument,
     signal: AbortSignal,
+    parents: string[] = [],
   ): Promise<ModelDocument> {
+    const path = [...parents, doc.url];
     const baseUrl = new URL(doc.url);
     const body: Fragment[][] = await Promise.all(
       doc.body.map(async (fragment): Promise<Fragment[]> => {
@@ -53,13 +55,18 @@ export class Resolver implements Resolver {
 
           case "transclusion": {
             const url = new URL(fragment.url, baseUrl);
+            if (path.includes(url.href)) {
+              throw new Error(
+                `Circular transclusion: ${[...path, url.href].join(" -> ")}`,
+              );
+            }
             await this.cb(url);
 
             const blob = await this.loader.load(url, signal);
             const body = await parse(blob);
             const childHyperDoc = { url: url.href, body };
 
-            const childDoc = await this.resolve(childHyperDoc, signal);
+            const childDoc = await this.resolve(childHyperDoc, signal, path);
             return childDoc.body;
           }
           default:

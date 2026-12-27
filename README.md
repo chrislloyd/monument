@@ -9,9 +9,9 @@
 
 ## TODO
 
-* [ ] caching
+* [x] caching
 * [ ] sqlite storage
-* [ ] infinite loops (disallow recursive transcludes after x recursions?)
+* [x] infinite loops (circular transclusions are an error)
 * [ ] cli
   * [ ] narrow down file format/directory names. `.monument` for ai? Is intermediate `.txt` needed? customizable?
   * [ ] interactive repl. creates a new md document
@@ -101,6 +101,8 @@ ANTHROPIC_API_KEY=... bun run bin/monument.ts examples/out/question.md
 ```
 
 This runs [examples/question.md](examples/question.md), and any document it transcludes from `out`, through Claude. Without a key it prints the resolved document and sends nothing.
+
+Run it again and only the documents whose text, transclusions, images or model changed go back to Claude. What each answer was based on is kept in `.monument.json`; delete it to ask everything again.
 
 ### More Examples
 
