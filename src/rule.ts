@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import type { Action, ActionContext } from "./build";
 
 type Predicate<T> = (value: T) => boolean;
@@ -17,7 +18,7 @@ export class RuleSet {
       async fn(context) {
         await action(context);
 
-        const file = Bun.file(context.out.pathname);
+        const file = Bun.file(fileURLToPath(context.out));
         if (!(await file.exists())) {
           throw new Error(`Rule did not create file "${context.out}"`);
         }

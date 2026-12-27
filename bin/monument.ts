@@ -25,17 +25,16 @@ async function main(argv: string[]) {
     const hmd = { url: inputUrl.href, body };
     const resolver = new Resolver(loader, context.need);
     const mc = await resolver.resolve(hmd, context.signal);
-    
-    // Use NoopModel for testing
-    const model = new NoopModel();
-    // const apiKey = Bun.env["ANTHROPIC_API_KEY"];
-    // const model = apiKey 
-    //   ? new AnthropicModel("claude-3-5-sonnet-20241022", apiKey)
-    //   : new NoopModel();
-    
+
+    // Without a key, documents are resolved but not sent anywhere.
+    const apiKey = Bun.env["ANTHROPIC_API_KEY"];
+    const model = apiKey
+      ? new AnthropicModel("claude-sonnet-5-6", apiKey)
+      : new NoopModel();
+
     const chunks = await Array.fromAsync(model.stream(mc, context.signal));
 
-    await Bun.write(context.out.pathname, chunks.join(""));
+    await Bun.write(Bun.fileURLToPath(context.out), chunks.join(""));
   });
 
   // Handle HTTP/HTTPS URLs

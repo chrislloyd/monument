@@ -46,6 +46,10 @@ test("1", () => {
         "type": "text",
       },
       {
+        "text": "world",
+        "type": "text",
+      },
+      {
         "text": 
     "
 
@@ -81,10 +85,11 @@ test("3", () => {
         "type": "text",
       },
       {
-        "text": 
-    "
-        "
-    ,
+        "text": "- ",
+        "type": "text",
+      },
+      {
+        "text": "1",
         "type": "text",
       },
       {
@@ -92,6 +97,29 @@ test("3", () => {
     "
         "
     ,
+        "type": "text",
+      },
+      {
+        "text": "- ",
+        "type": "text",
+      },
+      {
+        "text": "2",
+        "type": "text",
+      },
+      {
+        "text": 
+    "
+        "
+    ,
+        "type": "text",
+      },
+      {
+        "text": "- ",
+        "type": "text",
+      },
+      {
+        "text": "3",
         "type": "text",
       },
       {

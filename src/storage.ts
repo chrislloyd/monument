@@ -15,9 +15,11 @@ export interface Storage<T> {
 
 // ---
 
-// This isn't thread-safe, but it's good enough for now.
+// Reads and writes take turns, as documents are resolved in parallel. This
+// doesn't protect the file from other processes, but it's good enough for now.
 export class FileStorage<T> implements Storage<T> {
   #file: BunFile;
+  #queue: Promise<unknown> = Promise.resolve();
 
   constructor(private readonly path: string) {
     this.#file = Bun.file(path);
@@ -28,14 +30,21 @@ export class FileStorage<T> implements Storage<T> {
   }
 
   async get(ref: Ref): Promise<T | void> {
-    const data = await this.#read();
-    return data[ref];
+    return this.#enqueue(async () => (await this.#read())[ref]);
   }
 
   async put(ref: Ref, object: T): Promise<void> {
-    const data = await this.#read();
-    data[ref] = object;
-    await Bun.write(this.path, JSON.stringify(data), { createPath: true });
+    return this.#enqueue(async () => {
+      const data = await this.#read();
+      data[ref] = object;
+      await Bun.write(this.path, JSON.stringify(data), { createPath: true });
+    });
+  }
+
+  #enqueue<R>(fn: () => Promise<R>): Promise<R> {
+    const result = this.#queue.then(fn);
+    this.#queue = result.catch(() => {});
+    return result;
   }
 
   async #read(): Promise<any> {

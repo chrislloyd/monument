@@ -97,8 +97,10 @@ The weather today is 19c.
 ### Basic Example
 
 ```shell
-bun run bin/monument.ts --directory examples --output-directory examples/out
+ANTHROPIC_API_KEY=... bun run bin/monument.ts examples/out/question.md
 ```
+
+This runs [examples/question.md](examples/question.md), and any document it transcludes from `out`, through Claude. Without a key it prints the resolved document and sends nothing.
 
 ### More Examples
 

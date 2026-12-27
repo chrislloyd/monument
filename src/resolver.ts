@@ -45,8 +45,10 @@ export class Resolver implements Resolver {
 
           case "image": {
             const url = new URL(fragment.url, baseUrl);
+            await this.cb(url);
+
             const blob = await this.loader.load(url, signal);
-            return [{ type: "blob", blob }];
+            return [{ type: "blob", blob, description: fragment.description }];
           }
 
           case "transclusion": {

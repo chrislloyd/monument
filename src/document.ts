@@ -8,6 +8,7 @@
 export type BlobFragment = {
   type: "blob";
   blob: Blob;
+  description?: string;
 };
 
 export type ActionFragment = {
