@@ -1,36 +1,19 @@
 {
   "name": "monument",
   "private": true,
-  "engines": {
-    "bun": "1.2.11"
+  "type": "module",
+  "bin": {
+    "monument": "src/cli.ts"
   },
-  "packageManager": "bun@1.2.2",
   "scripts": {
-    "test": "bun test"
-  },
-  "bin": "bin/monument.ts",
-  "devDependencies": {
-    "@types/parse5": "^7.0.0",
-    "@types/react": "^19.0.12",
-    "@types/react-dom": "^19.0.4",
-    "@types/bun": "1.2.11",
-    "@types/glob": "^8.1.0",
-    "@types/marked": "^6.0.0"
-  },
-  "peerDependencies": {
-    "typescript": "^5.0.0"
+    "test": "bun test",
+    "check": "tsc --noEmit"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^0.53.0",
-    "@tanstack/react-query": "^5.71.10",
-    "glob": "^11.0.1",
-    "marked": "^15.0.7",
-    "openai": "^4.82.0",
-    "parse5": "^7.2.1",
-    "react": "^19.0.0",
-    "react-dom": "^19.0.0",
-    "react-error-boundary": "^5.0.0",
-    "signal-polyfill": "^0.2.2",
-    "signal-utils": "^0.21.1"
+    "@anthropic-ai/sdk": "^1.25.0"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.5.0",
+    "typescript": "5"
   }
 }
