@@ -74,11 +74,11 @@ Everything is in `src`:
 | File | What it does |
 |---|---|
 | `monument.ts` | the command you type |
-| `split.ts` | finds the things a document puts inside itself |
-| `open.ts` | opens all of them, and checks for mistakes |
+| `parse.ts` | finds what a document includes |
+| `load.ts` | loads a document and everything it includes, and checks for mistakes |
 | `answer.ts` | works out which answers are needed, and in what order |
 | `claude.ts` | asks Claude |
-| `saved-answers.ts` | saves answers |
-| `read.ts` | opens files and web pages |
+| `cache.ts` | saves answers, so Claude isn't asked twice |
+| `fetch.ts` | gets one file or web page |
 
 Run `bun test` to check that everything still works. Part of it makes up thousands of random documents and checks every answer. To try many more, run `RANDOM_TESTS=100 bun test`.

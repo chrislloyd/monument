@@ -9,12 +9,12 @@ import { tryMany, type Random } from "./random.ts";
 const names = ["a.md", "b.md", "c.md", "d.md", "e.md", "f.md"];
 
 function randomDocument(random: Random): string {
-  const inserts = random.list(3, () => {
+  const includes = random.list(3, () => {
     const name = random.chance(0.02) ? "missing.md" : random.pick(names);
     return `![](${name}${random.chance(0.6) ? "#answer" : ""})`;
   });
   // Few words, so that documents are often the same as before or as each other.
-  return [random.pick(["one", "two", "three"]), ...inserts].join(" ");
+  return [random.pick(["one", "two", "three"]), ...includes].join(" ");
 }
 
 /** The simple way. Returns undefined if there's a mistake in the documents. */
@@ -28,9 +28,9 @@ function workOut(files: Files, name: string, wantsAnswer: boolean, path: string[
       parts.push(part);
       continue;
     }
-    const place = part.slice("![](".length, -1);
-    const [insert, answer] = place.split("#");
-    const result = workOut(files, insert!, answer !== undefined, [...path, name]);
+    const address = part.slice("![](".length, -1);
+    const [include, answer] = address.split("#");
+    const result = workOut(files, include!, answer !== undefined, [...path, name]);
     if (result === undefined) return undefined;
     parts.push(result);
   }
@@ -42,10 +42,10 @@ test("every answer is right, and nothing is asked twice", async () => {
 
   await tryMany(400, async (random) => {
     let unlucky = false;
-    const notebook = new Notebook({}, async (words) => {
+    const notebook = new Notebook({}, async (text) => {
       if (random.chance(0.3)) await Bun.sleep(0); // answers come back in any order
       if (unlucky && random.chance(0.3)) throw new Error("Can't reach Claude");
-      return `(${words})`;
+      return `(${text})`;
     });
     for (const name of names) notebook.files[name] = randomDocument(random);
     const everAsked = new Set<string>();
@@ -76,9 +76,9 @@ test("every answer is right, and nothing is asked twice", async () => {
         const allSaved = Object.values(plan).every((state) => state === "saved");
         expect(allSaved).toBe(asked.length === 0);
 
-        for (const words of new Set(asked)) {
-          expect(everAsked.has(words)).toBe(false);
-          everAsked.add(words);
+        for (const text of new Set(asked)) {
+          expect(everAsked.has(text)).toBe(false);
+          everAsked.add(text);
         }
         await notebook.answer(name);
         expect(notebook.asked).toEqual([]);

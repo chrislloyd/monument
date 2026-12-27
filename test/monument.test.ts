@@ -78,7 +78,7 @@ async function run(...options: string[]) {
   return { shown, problem, worked: (await program.exited) === 0 };
 }
 
-const save = (name: string, words: string | Uint8Array) => Bun.write(join(folder, name), words);
+const save = (name: string, text: string | Uint8Array) => Bun.write(join(folder, name), text);
 
 test("answers, and remembers the answer", async () => {
   await save("a.md", "Use ![](b.md#answer)");
@@ -127,7 +127,7 @@ test("shows the plan and the contents without asking", async () => {
   const { shown } = await run("--plan", "a.md");
   expect(shown).toBe(`a.md (waits for another answer)
 ├ b.md (its answer, will ask Claude)
-├ b.md (its words)
+├ b.md (its text)
 └ c.png (picture)
 `);
   expect((await run("--show", "a.md")).shown).toBe(
@@ -182,9 +182,9 @@ test("answers again each time something is saved", async () => {
       ),
     );
   })();
-  const waitFor = async (words: string) => {
-    for (let i = 0; i < 100 && !shown.includes(words); i++) await Bun.sleep(50);
-    expect(shown).toContain(words);
+  const waitFor = async (text: string) => {
+    for (let i = 0; i < 100 && !shown.includes(text); i++) await Bun.sleep(50);
+    expect(shown).toContain(text);
     await Bun.sleep(300); // time to start watching, and to show anything it shouldn't
   };
 

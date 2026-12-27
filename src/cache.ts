@@ -1,9 +1,8 @@
 // Keeps answers in a file, so that Claude isn't asked the same thing twice.
 
 import { Database } from "bun:sqlite";
-import type { Answers } from "./answer.ts";
 
-export class SavedAnswers implements Answers {
+export class Cache {
   #file: Database;
 
   /** Without a path, answers are forgotten when the program ends. */
@@ -25,18 +24,19 @@ export class SavedAnswers implements Answers {
     this.#file.run("CREATE INDEX IF NOT EXISTS by_document ON saved_answers (document)");
   }
 
-  find(fingerprint: string): string | undefined {
-    return this.#newest("fingerprint", fingerprint);
+  get(key: string): string | undefined {
+    return this.#newest("fingerprint", key);
   }
 
-  findLast(document: string): string | undefined {
-    return this.#newest("document", shorten(document));
+  /** The last answer to this document, if its own text hasn't changed. */
+  getLast(document: string): string | undefined {
+    return this.#newest("document", hash(document));
   }
 
-  save(fingerprint: string, document: string, answer: string): void {
+  set(key: string, document: string, answer: string): void {
     this.#file
       .query("INSERT INTO saved_answers (fingerprint, document, answer) VALUES (?, ?, ?)")
-      .run(fingerprint, shorten(document), answer);
+      .run(key, hash(document), answer);
   }
 
   #newest(column: "fingerprint" | "document", value: string): string | undefined {
@@ -49,7 +49,7 @@ export class SavedAnswers implements Answers {
   }
 }
 
-/** Documents can be long, so a fingerprint of the document is kept instead. */
-function shorten(document: string): string {
-  return new Bun.CryptoHasher("sha256").update(document).digest("hex");
+/** A short code that stands for a long text. The same text always gives the same one. */
+export function hash(text: string): string {
+  return new Bun.CryptoHasher("sha256").update(text).digest("hex");
 }

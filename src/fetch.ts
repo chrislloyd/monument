@@ -1,10 +1,10 @@
 // Opens files and web pages.
 
-import type { Contents } from "./open.ts";
+import type { Contents } from "./load.ts";
 
 const pictures = ["image/jpeg", "image/png", "image/gif", "image/webp"];
 
-export async function read(address: URL): Promise<Contents> {
+export async function fetchContents(address: URL): Promise<Contents> {
   const file = await getFile(address);
   const format = file.type.split(";")[0]!;
   const data = await file.bytes();
@@ -12,13 +12,13 @@ export async function read(address: URL): Promise<Contents> {
   if (pictures.includes(format)) return { type: "picture", format, data: data.toBase64() };
   if (format === "application/pdf") return { type: "pdf", format, data: data.toBase64() };
 
-  const words = wordsFrom(data);
-  if (words === undefined) {
+  const text = decodeText(data);
+  if (text === undefined) {
     throw new Error(
       `Claude can't read this kind of file: ${decodeURIComponent(address.pathname)}`,
     );
   }
-  return { type: "words", words: format === "text/html" ? withoutCode(words) : words };
+  return { type: "text", text: format === "text/html" ? withoutCode(text) : text };
 }
 
 async function getFile(address: URL): Promise<Blob> {
@@ -40,9 +40,9 @@ async function getFile(address: URL): Promise<Blob> {
   throw new Error(`Can't open this: ${address}`);
 }
 
-/** Any file that can be read as words counts, whatever its name is. */
-function wordsFrom(data: Uint8Array): string | undefined {
-  if (data.includes(0)) return undefined; // words never have a zero in them
+/** Any file that can be read as text counts, whatever its name is. */
+function decodeText(data: Uint8Array): string | undefined {
+  if (data.includes(0)) return undefined; // text never has a zero in them
   try {
     return new TextDecoder("utf-8", { fatal: true }).decode(data);
   } catch {

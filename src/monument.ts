@@ -6,10 +6,10 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { answerDocument, planAnswers, type State } from "./answer.ts";
+import { Cache } from "./cache.ts";
 import { connectToClaude, defaultModel, explain, setupFor } from "./claude.ts";
-import { insertsIn, nameOf, openDocument, type Contents, type Item } from "./open.ts";
-import { read } from "./read.ts";
-import { SavedAnswers } from "./saved-answers.ts";
+import { fetchContents } from "./fetch.ts";
+import { includesIn, loadDocument, nameOf, type Contents, type Item } from "./load.ts";
 
 const help = `Shows Claude's answer to a document.
 
@@ -67,20 +67,20 @@ type Run = {
 };
 
 async function showAnswer(settings: Settings, { shown, signal, folders }: Run = {}) {
-  const document = await openDocument(pathToFileURL(settings.path), (address) => {
+  const document = await loadDocument(pathToFileURL(settings.path), (address) => {
     if (address.protocol === "file:") folders?.add(dirname(fileURLToPath(address)));
-    return read(address);
+    return fetchContents(address);
   });
 
   let started = false;
   const answer = await answerDocument(document, {
     askClaude: connectToClaude(settings.model, signal),
-    savedAnswers: savedAnswersFor(settings.path),
+    cache: openCache(settings.path),
     setup: setupFor(settings.model),
     askAgain: settings.askAgain,
-    onWords(words) {
+    onText(text) {
       if (!started) start();
-      process.stdout.write(words);
+      process.stdout.write(text);
     },
   });
 
@@ -126,7 +126,7 @@ async function keepAnswering(settings: Settings) {
     watched = folders;
     watchers = [...folders].map((folder) =>
       watch(folder, (_, file) => {
-        if (file?.startsWith(answersFile)) return;
+        if (file?.startsWith(cacheFile)) return;
         // One save can cause several of these, so wait until they stop.
         clearTimeout(wait);
         wait = setTimeout(update, 100);
@@ -144,11 +144,11 @@ async function showPlan(settings: Settings) {
 }
 
 function planLines(item: Item, states: Map<Item, State>, indent = ""): string[] {
-  const kinds = { words: "its words", picture: "picture", pdf: "PDF" };
-  const inserts = insertsIn(item);
+  const kinds = { text: "its text", picture: "picture", pdf: "PDF" };
+  const includes = includesIn(item);
 
-  return inserts.flatMap(({ item, wantsAnswer }, i) => {
-    const isLast = i === inserts.length - 1;
+  return includes.flatMap(({ item, wantsAnswer }, i) => {
+    const isLast = i === includes.length - 1;
     const kind = wantsAnswer ? `its answer, ${states.get(item)}` : kinds[item.contents.type];
     return [
       `${indent}${isLast ? "└" : "├"} ${nameOf(item)} (${kind})`,
@@ -163,13 +163,13 @@ async function showContents(settings: Settings) {
 }
 
 function describeContents(contents: Contents): string {
-  return contents.type === "words" ? contents.words : `[a ${contents.type}]`;
+  return contents.type === "text" ? contents.text : `[a ${contents.type}]`;
 }
 
 async function plan(settings: Settings) {
-  const document = await openDocument(pathToFileURL(settings.path), read);
+  const document = await loadDocument(pathToFileURL(settings.path), fetchContents);
   const planned = await planAnswers(document, {
-    savedAnswers: savedAnswersFor(settings.path),
+    cache: openCache(settings.path),
     setup: setupFor(settings.model),
   });
   return { document, ...planned };
@@ -177,17 +177,17 @@ async function plan(settings: Settings) {
 
 // ---
 
-const answersFile = ".monument.sqlite";
+const cacheFile = ".monument.sqlite";
 
-/** Uses the closest saved answers in this folder or above, or starts new ones here. */
-function savedAnswersFor(path: string): SavedAnswers {
+/** Uses the closest cache in this folder or above, or starts a new one here. */
+function openCache(path: string): Cache {
   let folder = dirname(path);
-  while (!existsSync(join(folder, answersFile))) {
+  while (!existsSync(join(folder, cacheFile))) {
     const above = dirname(folder);
-    if (above === folder) return new SavedAnswers(join(dirname(path), answersFile));
+    if (above === folder) return new Cache(join(dirname(path), cacheFile));
     folder = above;
   }
-  return new SavedAnswers(join(folder, answersFile));
+  return new Cache(join(folder, cacheFile));
 }
 
 function describe(error: unknown): string {

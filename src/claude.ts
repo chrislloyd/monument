@@ -2,7 +2,7 @@
 
 import Anthropic from "@anthropic-ai/sdk";
 import type { AskClaude } from "./answer.ts";
-import type { Contents } from "./open.ts";
+import type { Contents } from "./load.ts";
 
 const instructions = `You work out documents the way a spreadsheet works out cells. The user's message is a document, and your reply is its value.
 
@@ -43,7 +43,7 @@ export function setupFor(model: string): string {
 export function connectToClaude(model: string, signal?: AbortSignal): AskClaude {
   const claude = new Anthropic();
 
-  return async ({ contents, lastAnswer }, onWords) => {
+  return async ({ contents, lastAnswer }, onText) => {
     const message = contents.filter(isNotEmpty).map(forClaude);
     if (message.length === 0) return "";
     if (lastAnswer !== undefined) {
@@ -59,7 +59,7 @@ export function connectToClaude(model: string, signal?: AbortSignal): AskClaude 
       },
       { signal },
     );
-    if (onWords) stream.on("text", onWords);
+    if (onText) stream.on("text", onText);
 
     const reply = await stream.finalMessage();
     if (reply.stop_reason === "refusal") throw new Error("Claude chose not to answer this.");
@@ -71,16 +71,16 @@ export function connectToClaude(model: string, signal?: AbortSignal): AskClaude 
   };
 }
 
-/** Claude doesn't accept empty words. */
+/** Claude doesn't accept empty text. */
 function isNotEmpty(contents: Contents): boolean {
-  return contents.type !== "words" || contents.words.trim() !== "";
+  return contents.type !== "text" || contents.text.trim() !== "";
 }
 
 /** The same contents, written the way Claude expects them. */
 function forClaude(contents: Contents): Anthropic.ContentBlockParam {
   switch (contents.type) {
-    case "words":
-      return { type: "text", text: contents.words };
+    case "text":
+      return { type: "text", text: contents.text };
     case "picture": {
       const format = contents.format as Anthropic.Base64ImageSource["media_type"];
       return {

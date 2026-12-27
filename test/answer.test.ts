@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import type { Contents } from "../src/open.ts";
+import type { Contents } from "../src/load.ts";
 import { Notebook } from "./notebook.ts";
 
 test("puts in a document's words, or Claude's answer to it", async () => {
@@ -46,7 +46,7 @@ test("a web page can't open files, or pretend to be something else", async () =>
 test("an answer can't open files", async () => {
   const notebook = new Notebook(
     { "a.md": "![](b.md#answer)!", "b.md": "b", "secret.md": "secret" },
-    (words) => (words === "b" ? "![](secret.md)" : words),
+    (text) => (text === "b" ? "![](secret.md)" : text),
   );
   expect(await notebook.answer("a.md")).toBe("![](secret.md)!");
 });
@@ -109,7 +109,7 @@ test("shows Claude the last answer, so it can keep it", async () => {
       "b.md": "Warm or cold? ![](weather.md)",
       "weather.md": "19 degrees",
     },
-    (words, { lastAnswer }) => lastAnswer ?? `(${words})`,
+    (text, { lastAnswer }) => lastAnswer ?? `(${text})`,
   );
   const first = await notebook.answer("a.md");
 
@@ -127,7 +127,7 @@ test("shows Claude the last answer, so it can keep it", async () => {
 
 test.each([
   ["self.md", "self.md needs self.md"],
-  ["circle.md", "x.md needs y.md needs x.md"],
+  ["cycle.md", "x.md needs y.md needs x.md"],
   ["missing.md", "Can't find nothing.md"],
   ["part.md", "part of a document"],
   ["page.md", "on your computer"],
@@ -135,7 +135,7 @@ test.each([
 ])("finds the mistake in %s before asking anything", async (name, message) => {
   const notebook = new Notebook({
     "self.md": "![](self.md)",
-    "circle.md": "![](fine.md#answer) ![](x.md#answer)",
+    "cycle.md": "![](fine.md#answer) ![](x.md#answer)",
     "x.md": "![](y.md)",
     "y.md": "![](x.md#answer)",
     "missing.md": "![](fine.md#answer) ![](nothing.md)",
@@ -151,9 +151,9 @@ test.each([
 
 test("carries on after Claude couldn't be reached", async () => {
   let working = false;
-  const notebook = new Notebook({ "a.md": "a ![](b.md#answer)", "b.md": "b" }, (words) => {
-    if (words !== "b" && !working) throw new Error("Can't reach Claude");
-    return `(${words})`;
+  const notebook = new Notebook({ "a.md": "a ![](b.md#answer)", "b.md": "b" }, (text) => {
+    if (text !== "b" && !working) throw new Error("Can't reach Claude");
+    return `(${text})`;
   });
   await expect(notebook.answer("a.md")).rejects.toThrow("Can't reach Claude");
   working = true;

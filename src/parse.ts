@@ -1,28 +1,28 @@
-// Finds what a document puts inside itself. That's written the way Markdown
-// adds a picture: ![name](place). Everything else is left as it is.
+// Parses a document into its text and the things it includes. An include is
+// written the way Markdown adds a picture: ![name](address).
 
-export type Words = { type: "words"; words: string };
+export type Text = { type: "text"; text: string };
 
-export type Insert = {
-  type: "insert";
+export type Include = {
+  type: "include";
   /** What's between the square brackets. */
   name: string;
-  /** What's between the round brackets: where to find the thing to put in. */
-  place: string;
+  /** What's between the round brackets: a file or web page. */
+  address: string;
   /** True if it's on a line of its own, and not part of a sentence. */
   ownLine: boolean;
 };
 
-export type Piece = Words | Insert;
+export type Token = Text | Include;
 
-/** The most letters that ![name](place) can have. Without a limit, a document
+/** The most letters that ![name](address) can have. Without a limit, a document
  * with thousands of unfinished ones would take minutes to look through. */
-const longestInsert = 2000;
+const longestInclude = 2000;
 
-export function splitDocument(document: string): Piece[] {
+export function parse(document: string): Token[] {
   const text = document.replaceAll("\r\n", "\n").replaceAll("\r", "\n");
-  const pieces: Piece[] = [];
-  let wordsStart = 0;
+  const tokens: Token[] = [];
+  let textStart = 0;
   let at = 0;
 
   while (at < text.length) {
@@ -30,92 +30,92 @@ export function splitDocument(document: string): Piece[] {
     if (codeBlockEnd !== undefined) {
       at = codeBlockEnd;
     } else if (text.startsWith("<!--", at)) {
-      addWords(at);
+      addText(at);
       at = findAfter(text, "-->", at + 4) ?? text.length;
-      wordsStart = at;
+      textStart = at;
     } else if (text[at] === "\\") {
       at += 2; // the next character is meant to be shown, not to do anything
     } else if (text[at] === "`") {
       at = findCodeEnd(text, at);
     } else {
       const found = text.startsWith("![", at)
-        ? readInsert(text.slice(at, at + longestInsert))
+        ? parseInclude(text.slice(at, at + longestInclude))
         : undefined;
       if (found) {
-        addWords(at);
+        addText(at);
         const end = at + found.length;
         const ownLine = isAloneOnLine(text, at, end);
-        pieces.push({ type: "insert", name: found.name, place: found.place, ownLine });
+        tokens.push({ type: "include", name: found.name, address: found.address, ownLine });
         at = end;
-        wordsStart = at;
+        textStart = at;
       } else {
         at += 1;
       }
     }
   }
-  addWords(text.length);
-  return pieces;
+  addText(text.length);
+  return tokens;
 
-  function addWords(end: number) {
-    if (end > wordsStart) {
-      pieces.push({ type: "words", words: text.slice(wordsStart, end) });
+  function addText(end: number) {
+    if (end > textStart) {
+      tokens.push({ type: "text", text: text.slice(textStart, end) });
     }
   }
 }
 
 // ---
 
-/** Reads ![name](place) or ![name](place "title"), if the text starts with one. */
-function readInsert(text: string) {
+/** Reads ![name](address) or ![name](address "title"), if the text starts with one. */
+function parseInclude(text: string) {
   const nameStart = "![".length;
   const nameEnd = findNameEnd(text, nameStart);
   if (nameEnd === undefined || text[nameEnd + 1] !== "(") return undefined;
 
-  const place = readPlace(text, skipSpace(text, nameEnd + 2));
-  if (!place) return undefined;
+  const address = parseAddress(text, skipSpace(text, nameEnd + 2));
+  if (!address) return undefined;
 
-  const end = skipSpace(text, skipTitle(text, place.end));
+  const end = skipSpace(text, skipTitle(text, address.end));
   if (text[end] !== ")") return undefined;
-  return { name: text.slice(nameStart, nameEnd), place: place.place, length: end + 1 };
+  return { name: text.slice(nameStart, nameEnd), address: address.address, length: end + 1 };
 }
 
 /** The "]" that closes a name. A name can have more brackets inside it. */
 function findNameEnd(text: string, start: number): number | undefined {
-  let open = 0;
+  let depth = 0;
   for (let at = start; at < text.length; at++) {
     if (text[at] === "\\") at += 1;
     else if (text.startsWith("\n\n", at)) return undefined;
-    else if (text[at] === "[") open += 1;
+    else if (text[at] === "[") depth += 1;
     else if (text[at] === "]") {
-      if (open === 0) return at;
-      open -= 1;
+      if (depth === 0) return at;
+      depth -= 1;
     }
   }
   return undefined;
 }
 
-/** A place is either <in these> and can have spaces, or it ends at a space. */
-function readPlace(text: string, start: number) {
+/** An address is either <in these> and can have spaces, or it ends at a space. */
+function parseAddress(text: string, start: number) {
   if (text[start] === "<") {
     const end = text.indexOf(">", start);
-    const place = text.slice(start + 1, end);
-    if (end === -1 || place === "" || place.includes("\n")) return undefined;
-    return { place, end: end + 1 };
+    const address = text.slice(start + 1, end);
+    if (end === -1 || address === "" || address.includes("\n")) return undefined;
+    return { address, end: end + 1 };
   }
 
-  let open = 0;
+  let depth = 0;
   let at = start;
   for (; at < text.length && !isSpace(text[at]); at++) {
-    if (text[at] === "(") open += 1;
+    if (text[at] === "(") depth += 1;
     if (text[at] === ")") {
-      if (open === 0) break;
-      open -= 1;
+      if (depth === 0) break;
+      depth -= 1;
     }
   }
-  return at > start ? { place: text.slice(start, at), end: at } : undefined;
+  return at > start ? { address: text.slice(start, at), end: at } : undefined;
 }
 
-/** Markdown allows a "title" after the place. It isn't used for anything. */
+/** Markdown allows a "title" after the address. It isn't used for anything. */
 function skipTitle(text: string, start: number): number {
   const at = skipSpace(text, start);
   const quote = text[at];
