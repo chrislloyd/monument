@@ -9,7 +9,7 @@ It works like a spreadsheet, with documents in place of cells.
 You need [Bun](https://bun.sh), which runs the program, and a key for Claude from [platform.claude.com](https://platform.claude.com). Claude charges your key a little for each answer.
 
 ```sh
-git clone -b fresh https://github.com/chrislloyd/monument
+git clone https://github.com/chrislloyd/monument
 cd monument
 bun install
 export ANTHROPIC_API_KEY=your-key-here
