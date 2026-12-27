@@ -1,6 +1,30 @@
 # Monument
 
-A spreadsheet made of documents. Each document is a cell: what you write is the formula, and what Claude makes of it is the value.
+Write a question in a document, and Claude answers it. Use that answer in your next document. When you change something, only the answers it affects are worked out again.
+
+It works like a spreadsheet, with documents in place of cells.
+
+## Try it
+
+You need [Bun](https://bun.sh), which runs the program, and a key for Claude from [platform.claude.com](https://platform.claude.com). Claude charges your key a little for each answer.
+
+```sh
+git clone -b fresh https://github.com/chrislloyd/monument
+cd monument
+bun install
+export ANTHROPIC_API_KEY=your-key-here
+bun src/monument.ts examples/question.md
+```
+
+## An example
+
+`moon.md` asks a question:
+
+```markdown
+What is the phase of the moon? It is Jan 1, 2000.
+```
+
+`question.md` uses the answer to it:
 
 ```markdown
 Assign a number to the phase of the moon.
@@ -10,43 +34,51 @@ Assign a number to the phase of the moon.
 What is 1 + the phase of the moon?
 ```
 
-```sh
-bun install
-ANTHROPIC_API_KEY=... bun src/cli.ts examples/question.md
-```
+Ask for `question.md`, and Claude answers `moon.md` first, then uses that answer. If you change the date in `moon.md`, both are answered again.
 
-## Including things
+## Putting one thing inside another
 
-Markdown's image syntax includes whatever it points at:
+Write it the way you'd add a picture in Markdown: an exclamation mark, a name in square brackets, and where to find it in round brackets.
 
-| | |
+| Write this | To put in |
 |---|---|
-| `![](notes.md)` | what a document says |
-| `![](notes.md#answer)` | what Claude makes of it |
-| `![](garden.jpg)` | a picture, PDF, CSV or any other text |
-| `![](https://example.com/time)` | a web page |
+| `![notes](notes.md)` | the words in a document |
+| `![notes](notes.md#answer)` | Claude's answer to that document |
+| `![garden](garden.jpg)` | a picture, a PDF or a text file |
+| `![time](https://example.com/time)` | a web page |
 
-Only your own documents can include things. Embeds in web pages and in Claude's answers are left alone, so neither can reach your files.
+## Options
 
-## Staying current
+Add one of these before the name of the document:
 
-- `--watch` answers again whenever something changes
-- `--plan` shows what would be asked, without asking
-- `--show` shows a document as Claude would get it
-- `--fresh` asks again, even if nothing changed
+| Option | What it does |
+|---|---|
+| `--watch` | keeps running, and answers again each time you save |
+| `--plan` | lists what Claude would be asked, without asking |
+| `--show` | shows exactly what Claude would be sent, without sending it |
+| `--fresh` | asks again, even if nothing has changed |
 
-Answers are remembered in `.monument.sqlite` under a hash of everything Claude was sent. Nothing is asked twice, and undoing a change brings back the old answer.
+## Good to know
 
-If only what a document includes has changed, Claude sees its last answer and repeats it when it still holds. A change stops spreading where it stops mattering.
+- **You don't pay twice for the same answer.** Answers are saved in a file called `.monument.sqlite`, next to your document. If you undo a change, the old answer comes back for free. Delete the file to forget them all.
+- **Small changes don't spread.** If something changes but the last answer is still right, Claude is asked to keep it word for word, so nothing after it has to change.
+- **Mistakes are caught first.** If a file is missing, or two documents need each other, you're told before Claude is asked anything.
+- **Web pages can't open your files.** Only documents on your computer can put other things inside themselves.
+- **What you put in is sent to Claude.** Use `--show` first if you want to check.
+- **Claude can be wrong.** Check any answer that matters.
 
-## How it works
+## Changing the code
 
-1. `document.ts` splits Markdown at its embeds
-2. `graph.ts` reads everything a document leads to, and finds loops and missing files before anything is asked
-3. `evaluate.ts` works out answers from the bottom up, and skips the ones it knows
-4. `claude.ts`, `memory.ts` and `read.ts` talk to the outside world, and `cli.ts` ties them together
+Everything is in `src`:
 
-```sh
-bun test
-bun run check
-```
+| File | What it does |
+|---|---|
+| `monument.ts` | the command you type |
+| `split.ts` | finds the things a document puts inside itself |
+| `open.ts` | opens all of them, and checks for mistakes |
+| `answer.ts` | works out which answers are needed, and in what order |
+| `claude.ts` | asks Claude |
+| `saved-answers.ts` | saves answers |
+| `read.ts` | opens files and web pages |
+
+Run `bun test` to check that everything still works. Part of it makes up thousands of random documents and checks every answer. To try many more, run `RANDOM_TESTS=100 bun test`.

@@ -1,0 +1,207 @@
+// Finds what a document puts inside itself. That's written the way Markdown
+// adds a picture: ![name](place). Everything else is left as it is.
+
+export type Words = { type: "words"; words: string };
+
+export type Insert = {
+  type: "insert";
+  /** What's between the square brackets. */
+  name: string;
+  /** What's between the round brackets: where to find the thing to put in. */
+  place: string;
+  /** True if it's on a line of its own, and not part of a sentence. */
+  ownLine: boolean;
+};
+
+export type Piece = Words | Insert;
+
+/** The most letters that ![name](place) can have. Without a limit, a document
+ * with thousands of unfinished ones would take minutes to look through. */
+const longestInsert = 2000;
+
+export function splitDocument(document: string): Piece[] {
+  const text = document.replaceAll("\r\n", "\n").replaceAll("\r", "\n");
+  const pieces: Piece[] = [];
+  let wordsStart = 0;
+  let at = 0;
+
+  while (at < text.length) {
+    const codeBlockEnd = isLineStart(text, at) ? findCodeBlockEnd(text, at) : undefined;
+    if (codeBlockEnd !== undefined) {
+      at = codeBlockEnd;
+    } else if (text.startsWith("<!--", at)) {
+      addWords(at);
+      at = findAfter(text, "-->", at + 4) ?? text.length;
+      wordsStart = at;
+    } else if (text[at] === "\\") {
+      at += 2; // the next character is meant to be shown, not to do anything
+    } else if (text[at] === "`") {
+      at = findCodeEnd(text, at);
+    } else {
+      const found = text.startsWith("![", at)
+        ? readInsert(text.slice(at, at + longestInsert))
+        : undefined;
+      if (found) {
+        addWords(at);
+        const end = at + found.length;
+        const ownLine = isAloneOnLine(text, at, end);
+        pieces.push({ type: "insert", name: found.name, place: found.place, ownLine });
+        at = end;
+        wordsStart = at;
+      } else {
+        at += 1;
+      }
+    }
+  }
+  addWords(text.length);
+  return pieces;
+
+  function addWords(end: number) {
+    if (end > wordsStart) {
+      pieces.push({ type: "words", words: text.slice(wordsStart, end) });
+    }
+  }
+}
+
+// ---
+
+/** Reads ![name](place) or ![name](place "title"), if the text starts with one. */
+function readInsert(text: string) {
+  const nameStart = "![".length;
+  const nameEnd = findNameEnd(text, nameStart);
+  if (nameEnd === undefined || text[nameEnd + 1] !== "(") return undefined;
+
+  const place = readPlace(text, skipSpace(text, nameEnd + 2));
+  if (!place) return undefined;
+
+  const end = skipSpace(text, skipTitle(text, place.end));
+  if (text[end] !== ")") return undefined;
+  return { name: text.slice(nameStart, nameEnd), place: place.place, length: end + 1 };
+}
+
+/** The "]" that closes a name. A name can have more brackets inside it. */
+function findNameEnd(text: string, start: number): number | undefined {
+  let open = 0;
+  for (let at = start; at < text.length; at++) {
+    if (text[at] === "\\") at += 1;
+    else if (text.startsWith("\n\n", at)) return undefined;
+    else if (text[at] === "[") open += 1;
+    else if (text[at] === "]") {
+      if (open === 0) return at;
+      open -= 1;
+    }
+  }
+  return undefined;
+}
+
+/** A place is either <in these> and can have spaces, or it ends at a space. */
+function readPlace(text: string, start: number) {
+  if (text[start] === "<") {
+    const end = text.indexOf(">", start);
+    const place = text.slice(start + 1, end);
+    if (end === -1 || place === "" || place.includes("\n")) return undefined;
+    return { place, end: end + 1 };
+  }
+
+  let open = 0;
+  let at = start;
+  for (; at < text.length && !isSpace(text[at]); at++) {
+    if (text[at] === "(") open += 1;
+    if (text[at] === ")") {
+      if (open === 0) break;
+      open -= 1;
+    }
+  }
+  return at > start ? { place: text.slice(start, at), end: at } : undefined;
+}
+
+/** Markdown allows a "title" after the place. It isn't used for anything. */
+function skipTitle(text: string, start: number): number {
+  const at = skipSpace(text, start);
+  const quote = text[at];
+  if (at === start || (quote !== '"' && quote !== "'")) return start;
+  return findAfter(text, quote, at + 1) ?? start;
+}
+
+// ---
+
+/** Where `code` ends. Without a matching end, only the first marks are skipped. */
+function findCodeEnd(text: string, start: number): number {
+  const marks = countSame(text, start);
+  for (let at = start + marks; at < text.length; at++) {
+    if (text.startsWith("\n\n", at)) break;
+    if (text[at] !== "`") continue;
+    const more = countSame(text, at);
+    if (more === marks) return at + marks;
+    at += more - 1;
+  }
+  return start + marks;
+}
+
+/** Where a block of code between ``` or ~~~ lines ends, if one starts here. */
+function findCodeBlockEnd(text: string, start: number): number | undefined {
+  // A block can be inside a list or a quote, so skip what those start with.
+  const fence = skipAny(text, start, " \t>*+-.0123456789");
+  const mark = text[fence];
+  if (mark !== "`" && mark !== "~") return undefined;
+  const marks = countSame(text, fence);
+  if (marks < 3) return undefined;
+
+  let lineEnd = findLineEnd(text, fence);
+  if (mark === "`" && text.slice(fence + marks, lineEnd).includes("`")) return undefined;
+
+  while (lineEnd < text.length) {
+    const at = skipAny(text, lineEnd + 1, " \t>");
+    lineEnd = findLineEnd(text, lineEnd + 1);
+    const isEnd =
+      text[at] === mark &&
+      countSame(text, at) >= marks &&
+      text.slice(at + countSame(text, at), lineEnd).trim() === "";
+    if (isEnd) return lineEnd;
+  }
+  return text.length;
+}
+
+// ---
+
+function isLineStart(text: string, at: number): boolean {
+  return at === 0 || text[at - 1] === "\n";
+}
+
+function isAloneOnLine(text: string, start: number, end: number): boolean {
+  const lineStart = start === 0 ? 0 : text.lastIndexOf("\n", start - 1) + 1;
+  const before = text.slice(lineStart, start);
+  const after = text.slice(end, findLineEnd(text, end));
+  return before.trim() === "" && after.trim() === "";
+}
+
+function findLineEnd(text: string, start: number): number {
+  const at = text.indexOf("\n", start);
+  return at === -1 ? text.length : at;
+}
+
+function findAfter(text: string, wanted: string, start: number): number | undefined {
+  const at = text.indexOf(wanted, start);
+  return at === -1 ? undefined : at + wanted.length;
+}
+
+/** How many times the character here is repeated. */
+function countSame(text: string, start: number): number {
+  let at = start;
+  while (at < text.length && text[at] === text[start]) at += 1;
+  return at - start;
+}
+
+function skipAny(text: string, start: number, characters: string): number {
+  let at = start;
+  while (at < text.length && characters.includes(text[at]!)) at += 1;
+  return at;
+}
+
+function skipSpace(text: string, start: number): number {
+  return skipAny(text, start, " \t\n");
+}
+
+function isSpace(character: string | undefined): boolean {
+  return character === " " || character === "\t" || character === "\n";
+}

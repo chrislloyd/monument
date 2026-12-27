@@ -1,55 +1,67 @@
-import type { Resource } from "./graph.ts";
+// Opens files and web pages.
 
-const images = ["image/jpeg", "image/png", "image/gif", "image/webp"];
+import type { Contents } from "./open.ts";
 
-export async function read(url: URL): Promise<Resource> {
-  return await resourceFrom(await blobAt(url), url);
+const pictures = ["image/jpeg", "image/png", "image/gif", "image/webp"];
+
+export async function read(address: URL): Promise<Contents> {
+  const file = await getFile(address);
+  const format = file.type.split(";")[0]!;
+  const data = await file.bytes();
+
+  if (pictures.includes(format)) return { type: "picture", format, data: data.toBase64() };
+  if (format === "application/pdf") return { type: "pdf", format, data: data.toBase64() };
+
+  const words = wordsFrom(data);
+  if (words === undefined) {
+    throw new Error(
+      `Claude can't read this kind of file: ${decodeURIComponent(address.pathname)}`,
+    );
+  }
+  return { type: "words", words: format === "text/html" ? withoutCode(words) : words };
 }
 
-async function blobAt(url: URL): Promise<Blob> {
-  switch (url.protocol) {
-    case "file:": {
-      const file = Bun.file(url);
-      if (!(await file.exists())) {
-        throw new Error(`There's no file at ${decodeURIComponent(url.pathname)}`);
-      }
-      return file;
-    }
-    case "http:":
-    case "https:": {
-      const response = await fetch(url, { signal: AbortSignal.timeout(30_000) });
-      if (!response.ok) throw new Error(`${url} answered ${response.status}`);
-      return await response.blob();
-    }
-    default:
-      throw new Error(`Can't read ${url}`);
+async function getFile(address: URL): Promise<Blob> {
+  if (address.protocol === "file:") {
+    const file = Bun.file(address);
+    if (await file.exists()) return file;
+    throw new Error(`Can't find this file: ${decodeURIComponent(address.pathname)}`);
   }
+
+  if (address.protocol === "http:" || address.protocol === "https:") {
+    const problem = `Can't open this web page: ${address}`;
+    const response = await fetch(address, { signal: AbortSignal.timeout(30_000) }).catch(() => {
+      throw new Error(problem);
+    });
+    if (!response.ok) throw new Error(`${problem} (error ${response.status})`);
+    return await response.blob();
+  }
+
+  throw new Error(`Can't open this: ${address}`);
 }
 
-async function resourceFrom(blob: Blob, url: URL): Promise<Resource> {
-  const bytes = await blob.bytes();
-  const mediaType = blob.type.split(";")[0]!;
-  if (images.includes(mediaType)) {
-    return { type: "image", mediaType, data: bytes.toBase64() };
-  }
-  if (mediaType === "application/pdf") {
-    return { type: "pdf", mediaType, data: bytes.toBase64() };
-  }
-
-  // Anything that reads as text is text, whatever it's called.
+/** Any file that can be read as words counts, whatever its name is. */
+function wordsFrom(data: Uint8Array): string | undefined {
+  if (data.includes(0)) return undefined; // words never have a zero in them
   try {
-    const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-    if (text.includes("\0")) throw new Error("binary");
-    return { type: "text", text: mediaType === "text/html" ? readable(text) : text };
+    return new TextDecoder("utf-8", { fatal: true }).decode(data);
   } catch {
-    throw new Error(`Claude can't read this kind of file: ${url} (${mediaType})`);
+    return undefined;
   }
 }
 
-/** The parts of a web page that aren't for reading only cost money. */
-function readable(html: string): string {
-  return html
-    .replace(/<!--[\s\S]*?-->/g, "")
-    .replace(/<(script|style|svg|noscript|template)\b[\s\S]*?<\/\1\s*>/gi, "")
-    .replace(/\n\s*\n+/g, "\n\n");
+/** Removes the parts of a web page that people never see, as they'd cost money. */
+function withoutCode(page: string): string {
+  return new HTMLRewriter()
+    .on("script, style, svg, noscript, template", {
+      element(element) {
+        element.remove();
+      },
+    })
+    .onDocument({
+      comments(comment) {
+        comment.remove();
+      },
+    })
+    .transform(page);
 }
